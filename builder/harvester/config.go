@@ -129,6 +129,13 @@ type Config struct {
 	// Defaults to Namespace.
 	OutputImageNamespace string `mapstructure:"output_image_namespace"`
 
+	// ForceOutputImage replaces an existing VirtualMachineImage that has the
+	// same output_image_name: it is deleted after provisioning, right before
+	// the new image is exported (Harvester does not allow two images with the
+	// same display name, nor renaming one). Packer's -force flag has the same
+	// effect. Without it, the build fails at the start if the name is taken.
+	ForceOutputImage bool `mapstructure:"force_output_image"`
+
 	// OutputImageStorageClass is the Longhorn StorageClass the output
 	// VirtualMachineImage is based on: Harvester gives the image's own storage
 	// class that class's parameters (diskSelector, numberOfReplicas, ...).

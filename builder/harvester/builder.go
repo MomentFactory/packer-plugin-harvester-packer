@@ -46,6 +46,7 @@ func (b *ISOBuilder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) (p
 	state.Put("client", client)
 
 	steps := []multistep.Step{
+		&StepCheckOutputImage{Config: &b.config},
 		&StepHTTPServer{
 			HTTPDir:     b.config.HTTPDir,
 			HTTPPortMin: b.config.HTTPPortMin,
@@ -116,6 +117,7 @@ func (b *CloneBuilder) Run(ctx context.Context, ui packer.Ui, hook packer.Hook) 
 	state.Put("client", client)
 
 	steps := []multistep.Step{
+		&StepCheckOutputImage{Config: &b.config},
 		&StepCreateVM{Config: &b.config},
 		&StepWaitForInstance{Config: &b.config},
 		&communicator.StepConnect{

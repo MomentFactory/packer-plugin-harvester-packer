@@ -42,6 +42,14 @@ func (s *StepCreateImage) Run(ctx context.Context, state multistep.StateBag) mul
 	// The root disk PVC has the same name as <vmName>-disk-0 (set in StepCreateVM).
 	rootDiskPVC := vmName + "-disk-0"
 
+	if cfg.OutputImageName != "" && forceOutputImage(cfg) {
+		if err := deleteExistingOutputImages(client, cfg, ui); err != nil {
+			ui.Error(err.Error())
+			state.Put("error", err)
+			return multistep.ActionHalt
+		}
+	}
+
 	s.imageName = fmt.Sprintf("packer-%s", randomHex(8))
 
 	ui.Say(fmt.Sprintf("Creating Harvester image %q from PVC %q...", displayName, rootDiskPVC))
@@ -126,6 +134,25 @@ func (s *StepCreateImage) waitForImage(ctx context.Context, client *hvclient.Har
 		time.Sleep(10 * time.Second)
 	}
 	return fmt.Errorf("timeout waiting for image %q to be imported", name)
+}
+
+// deleteExistingOutputImages deletes the images named output_image_name and
+// waits until they are gone, so the new image can take the name.
+func deleteExistingOutputImages(client *hvclient.HarvesterClient, cfg *Config, ui packersdk.Ui) error {
+	existing, err := client.FindVMImagesByDisplayName(cfg.OutputImageNamespace, cfg.OutputImageName)
+	if err != nil {
+		return fmt.Errorf("look up existing output image %q: %w", cfg.OutputImageName, err)
+	}
+	for _, img := range existing {
+		ui.Say(fmt.Sprintf("Deleting existing image %q (%s) to replace it...", cfg.OutputImageName, img.ObjectMeta.Name))
+		if err := client.DeleteVMImage(cfg.OutputImageNamespace, img.ObjectMeta.Name); err != nil && !hvclient.IsNotFoundError(err) {
+			return fmt.Errorf("replace output image %q: %w", cfg.OutputImageName, err)
+		}
+		if err := client.WaitForVMImageDeleted(cfg.OutputImageNamespace, img.ObjectMeta.Name, 5*time.Minute); err != nil {
+			return fmt.Errorf("replace output image %q: %w", cfg.OutputImageName, err)
+		}
+	}
+	return nil
 }
 
 // imageReadiness reports whether a VirtualMachineImage is imported, or an

@@ -98,6 +98,13 @@ running provisioners, and exporting the customised disk as a new
 - `output_image_namespace` (string) - Namespace for the output image. Defaults
   to `namespace`.
 
+- `force_output_image` (bool) - Replace an existing image that has the same
+  `output_image_name`. It is deleted after provisioning, right before the new
+  image is exported: Harvester allows neither two images with the same display
+  name nor renaming one, so the old image is lost if that export fails.
+  `packer build -force` has the same effect. Without either, the build fails
+  at the start when the name is taken. Defaults to `false`.
+
 - `output_image_storage_class` (string) - Longhorn StorageClass the output
   image is based on. Harvester gives the storage class it creates for the
   image that class's parameters (`diskSelector`, `numberOfReplicas`, ...),
