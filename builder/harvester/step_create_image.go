@@ -56,15 +56,17 @@ func (s *StepCreateImage) Run(ctx context.Context, state multistep.StateBag) mul
 			Namespace: cfg.OutputImageNamespace,
 		},
 		Spec: hvclient.VirtualMachineImageSpec{
-			DisplayName:  displayName,
-			SourceType:   "export-from-volume",
+			DisplayName:            displayName,
+			SourceType:             "export-from-volume",
 			PVCName:                rootDiskPVC,
 			PVCNamespace:           cfg.Namespace,
 			StorageClassParameters: outputImageStorageClassParameters(cfg, state),
 		},
 	}
-	if params := img.Spec.StorageClassParameters; len(params) > 0 {
-		ui.Say(fmt.Sprintf("Output image storage class parameters: %v", params))
+	if sc := outputImageStorageClass(cfg, state); sc != "" {
+		img.ObjectMeta.Annotations = map[string]string{hvclient.AnnotationStorageClassName: sc}
+		img.Spec.TargetStorageClassName = sc
+		ui.Say(fmt.Sprintf("Output image storage class: %s", sc))
 	}
 
 	created, err := client.CreateVMImage(img)
@@ -75,8 +77,11 @@ func (s *StepCreateImage) Run(ctx context.Context, state multistep.StateBag) mul
 	}
 
 	ui.Say(fmt.Sprintf("VirtualMachineImage %q created, waiting for it to be ready...", created.ObjectMeta.Name))
+	// Harvester sets the parameters at creation (from the image's
+	// StorageClass): print the stored ones, not the ones sent.
+	ui.Say(fmt.Sprintf("Output image storage class parameters: %v", created.Spec.StorageClassParameters))
 
-	// Wait for image to become Active.
+	// Wait for the image to be imported.
 	if err := s.waitForImage(ctx, client, cfg.OutputImageNamespace, s.imageName, ui); err != nil {
 		state.Put("error", err)
 		return multistep.ActionHalt
@@ -88,7 +93,7 @@ func (s *StepCreateImage) Run(ctx context.Context, state multistep.StateBag) mul
 	return multistep.ActionContinue
 }
 
-// waitForImage polls until the VirtualMachineImage phase is Active.
+// waitForImage polls until the VirtualMachineImage is imported.
 func (s *StepCreateImage) waitForImage(ctx context.Context, client *hvclient.HarvesterClient,
 	namespace, name string, ui packersdk.Ui) error {
 
@@ -109,18 +114,56 @@ func (s *StepCreateImage) waitForImage(ctx context.Context, client *hvclient.Har
 			continue
 		}
 
-		phase := img.Status.Phase
-		ui.Say(fmt.Sprintf("Image phase: %s", phase))
-		if phase == "Active" {
+		ready, err := imageReadiness(img)
+		if err != nil {
+			return fmt.Errorf("image %q: %w", name, err)
+		}
+		if ready {
 			return nil
 		}
-		if phase == "Failed" {
-			return fmt.Errorf("image %q entered Failed phase: %s", name, img.Status.Message)
-		}
+		ui.Say(fmt.Sprintf("Image import progress: %d%%", img.Status.Progress))
 
 		time.Sleep(10 * time.Second)
 	}
-	return fmt.Errorf("timeout waiting for image %q to become Active", name)
+	return fmt.Errorf("timeout waiting for image %q to be imported", name)
+}
+
+// imageReadiness reports whether a VirtualMachineImage is imported, or an
+// error once Harvester has given up on it. Harvester signals both with
+// conditions (it sets no status.phase); phase is kept for older versions.
+func imageReadiness(img *hvclient.VirtualMachineImage) (bool, error) {
+	if c := img.Status.Condition(hvclient.ImageConditionImported); c != nil && c.Status == "True" {
+		return true, nil
+	}
+	if c := img.Status.Condition(hvclient.ImageConditionRetryLimitExceeded); c != nil && c.Status == "True" {
+		return false, fmt.Errorf("import failed, retry limit exceeded: %s", c.Message)
+	}
+	switch img.Status.Phase {
+	case "Active":
+		return true, nil
+	case "Failed":
+		return false, fmt.Errorf("entered Failed phase: %s", img.Status.Message)
+	}
+	return false, nil
+}
+
+// imageStorageClass returns the StorageClass a VirtualMachineImage is based
+// on: its spec.targetStorageClassName, else its storage class annotation.
+func imageStorageClass(img *hvclient.VirtualMachineImage) string {
+	if img.Spec.TargetStorageClassName != "" {
+		return img.Spec.TargetStorageClassName
+	}
+	return img.ObjectMeta.Annotations[hvclient.AnnotationStorageClassName]
+}
+
+// outputImageStorageClass returns the StorageClass of the output image:
+// output_image_storage_class, else the clone source image's StorageClass.
+func outputImageStorageClass(cfg *Config, state multistep.StateBag) string {
+	if cfg.OutputImageStorageClass != "" {
+		return cfg.OutputImageStorageClass
+	}
+	sc, _ := state.Get(sourceImageStorageClassStateKey).(string)
+	return sc
 }
 
 // Cleanup removes the output image if the build failed (but not on success).

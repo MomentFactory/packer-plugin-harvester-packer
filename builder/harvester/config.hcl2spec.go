@@ -91,6 +91,7 @@ type FlatConfig struct {
 	SourceImageNamespace              *string           `mapstructure:"source_image_namespace" cty:"source_image_namespace" hcl:"source_image_namespace"`
 	OutputImageName                   *string           `mapstructure:"output_image_name" cty:"output_image_name" hcl:"output_image_name"`
 	OutputImageNamespace              *string           `mapstructure:"output_image_namespace" cty:"output_image_namespace" hcl:"output_image_namespace"`
+	OutputImageStorageClass           *string           `mapstructure:"output_image_storage_class" cty:"output_image_storage_class" hcl:"output_image_storage_class"`
 	OutputImageStorageClassParameters map[string]string `mapstructure:"output_image_storage_class_parameters" cty:"output_image_storage_class_parameters" hcl:"output_image_storage_class_parameters"`
 	BootCommand                       []string          `mapstructure:"boot_command" cty:"boot_command" hcl:"boot_command"`
 	BootWait                          *string           `mapstructure:"boot_wait" cty:"boot_wait" hcl:"boot_wait"`
@@ -199,6 +200,7 @@ func (*FlatConfig) HCL2Spec() map[string]hcldec.Spec {
 		"source_image_namespace":                &hcldec.AttrSpec{Name: "source_image_namespace", Type: cty.String, Required: false},
 		"output_image_name":                     &hcldec.AttrSpec{Name: "output_image_name", Type: cty.String, Required: false},
 		"output_image_namespace":                &hcldec.AttrSpec{Name: "output_image_namespace", Type: cty.String, Required: false},
+		"output_image_storage_class":            &hcldec.AttrSpec{Name: "output_image_storage_class", Type: cty.String, Required: false},
 		"output_image_storage_class_parameters": &hcldec.AttrSpec{Name: "output_image_storage_class_parameters", Type: cty.Map(cty.String), Required: false},
 		"boot_command":                          &hcldec.AttrSpec{Name: "boot_command", Type: cty.List(cty.String), Required: false},
 		"boot_wait":                             &hcldec.AttrSpec{Name: "boot_wait", Type: cty.String, Required: false},

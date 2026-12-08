@@ -129,11 +129,18 @@ type Config struct {
 	// Defaults to Namespace.
 	OutputImageNamespace string `mapstructure:"output_image_namespace"`
 
-	// OutputImageStorageClassParameters are the Longhorn storage class
-	// parameters of the output VirtualMachineImage, e.g.
-	// {diskSelector = "vm-data", numberOfReplicas = "1"}. The clone builder
-	// copies them from the source image when omitted; otherwise Harvester
-	// applies its defaults.
+	// OutputImageStorageClass is the Longhorn StorageClass the output
+	// VirtualMachineImage is based on: Harvester gives the image's own storage
+	// class that class's parameters (diskSelector, numberOfReplicas, ...).
+	// The clone builder uses the source image's storage class when omitted;
+	// otherwise Harvester uses the default StorageClass.
+	OutputImageStorageClass string `mapstructure:"output_image_storage_class"`
+
+	// OutputImageStorageClassParameters are sent as the output
+	// VirtualMachineImage's storage class parameters. Harvester replaces them
+	// with the parameters of the image's StorageClass when that class is a
+	// Longhorn one (the usual case), so prefer output_image_storage_class.
+	// The clone builder copies the source image's parameters when omitted.
 	OutputImageStorageClassParameters map[string]string `mapstructure:"output_image_storage_class_parameters"`
 
 	// --- Boot ---
