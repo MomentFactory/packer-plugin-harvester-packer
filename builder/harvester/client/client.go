@@ -620,6 +620,30 @@ func (c *HarvesterClient) UploadVMImage(namespace, name string, body io.ReadSeek
 	return fmt.Errorf("image upload failed after %d attempts", maxRetries)
 }
 
+// FindVMImagesByDisplayName returns the VirtualMachineImages whose display
+// name is exactly displayName (none is not an error).
+func (c *HarvesterClient) FindVMImagesByDisplayName(namespace, displayName string) ([]VirtualMachineImage, error) {
+	list, err := c.ListVMImages(namespace)
+	if err != nil {
+		return nil, err
+	}
+	var found []VirtualMachineImage
+	for _, img := range list.Items {
+		if img.Spec.DisplayName == displayName {
+			found = append(found, img)
+		}
+	}
+	return found, nil
+}
+
+// WaitForVMImageDeleted polls until the VirtualMachineImage no longer exists.
+func (c *HarvesterClient) WaitForVMImageDeleted(namespace, name string, timeout time.Duration) error {
+	return c.waitForDeleted(func() error {
+		_, err := c.GetVMImage(namespace, name)
+		return err
+	}, fmt.Sprintf("VirtualMachineImage %q", name), timeout, 5*time.Second)
+}
+
 // GetVMImageByDisplayName finds a VirtualMachineImage by its display name.
 func (c *HarvesterClient) GetVMImageByDisplayName(namespace, displayName string) (*VirtualMachineImage, error) {
 	list, err := c.ListVMImages(namespace)

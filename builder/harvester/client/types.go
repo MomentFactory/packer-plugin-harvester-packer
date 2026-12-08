@@ -300,6 +300,31 @@ type VirtualMachineImageSpec struct {
 	// StorageClassParameters are the Longhorn parameters of the storage class
 	// Harvester creates for the image (e.g. diskSelector, numberOfReplicas).
 	StorageClassParameters map[string]string `json:"storageClassParameters,omitempty"`
+	// TargetStorageClassName is the StorageClass the image's own storage
+	// class is based on. Must match the harvesterhci.io/storageClassName
+	// annotation when both are set.
+	TargetStorageClassName string `json:"targetStorageClassName,omitempty"`
+}
+
+// AnnotationStorageClassName is the VirtualMachineImage annotation Harvester
+// reads, at creation, to pick the StorageClass whose parameters the image's
+// own storage class gets (default StorageClass when absent).
+const AnnotationStorageClassName = "harvesterhci.io/storageClassName"
+
+// Condition types set by Harvester on a VirtualMachineImage.
+const (
+	ImageConditionImported           = "Imported"
+	ImageConditionRetryLimitExceeded = "RetryLimitExceeded"
+)
+
+// Condition returns the condition of the given type, or nil.
+func (s VirtualMachineImageStatus) Condition(condType string) *VirtualMachineImageCondition {
+	for i := range s.Conditions {
+		if s.Conditions[i].Type == condType {
+			return &s.Conditions[i]
+		}
+	}
+	return nil
 }
 
 // VirtualMachineImageCondition is a single condition on a VirtualMachineImage.

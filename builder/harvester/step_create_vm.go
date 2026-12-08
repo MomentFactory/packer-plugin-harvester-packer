@@ -35,6 +35,11 @@ const cleanupAuxCDPVCNamesStateKey = "cleanup_aux_cd_pvc_names"
 // parameters so StepCreateImage can give the output image the same ones.
 const sourceImageSCParamsStateKey = "source_image_storage_class_parameters"
 
+// sourceImageStorageClassStateKey holds the clone source image's
+// StorageClass (the one its own storage class is based on), the default
+// StorageClass of the output image.
+const sourceImageStorageClassStateKey = "source_image_storage_class"
+
 // Run creates the Harvester VirtualMachine.
 func (s *StepCreateVM) Run(_ context.Context, state multistep.StateBag) multistep.StepAction {
 	ui := state.Get("ui").(packersdk.Ui)
@@ -90,6 +95,15 @@ func (s *StepCreateVM) Cleanup(state multistep.StateBag) {
 	ui.Say(fmt.Sprintf("Waiting for VM %q to be fully deleted...", s.vmName))
 	if err := client.WaitForVMDeleted(s.vmName, 5*time.Minute); err != nil {
 		ui.Error(fmt.Sprintf("Warning: %s — CD image cleanup may fail", err))
+	}
+
+	// The root disk comes from the VM's volume claim template: it is not owned
+	// by the VM and stays when the VM is deleted. The output image has already
+	// been exported from it (this cleanup runs after StepCreateImage's).
+	rootDiskPVC := s.vmName + "-disk-0"
+	ui.Say(fmt.Sprintf("Deleting root disk volume claim %q...", rootDiskPVC))
+	if err := client.DeletePersistentVolumeClaim(s.Config.Namespace, rootDiskPVC); err != nil && !hvclient.IsNotFoundError(err) {
+		ui.Error(fmt.Sprintf("Warning: failed to delete root disk volume claim %q: %s", rootDiskPVC, err))
 	}
 
 	for _, pvcName := range trackedCleanupPVCNames(state) {
@@ -223,6 +237,7 @@ func (s *StepCreateVM) buildVMSpec(state multistep.StateBag, client *hvclient.Ha
 		srcImageID := fmt.Sprintf("%s/%s", srcImage.ObjectMeta.Namespace, srcImage.ObjectMeta.Name)
 		ui.Say(fmt.Sprintf("Using source image %q (id: %s)", cfg.SourceImageName, srcImageID))
 		state.Put(sourceImageSCParamsStateKey, srcImage.Spec.StorageClassParameters)
+		state.Put(sourceImageStorageClassStateKey, imageStorageClass(srcImage))
 		storageClass := chooseCloneStorageClass(cfg.StorageClass, srcImage.Status.StorageClassName)
 		if storageClass != cfg.StorageClass {
 			if cfg.StorageClass != "" && cfg.StorageClass != hvclient.DefaultStorageClass {
